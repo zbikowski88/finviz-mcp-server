@@ -456,6 +456,11 @@ class FinvizClient:
         """
         個別銘柄のデータを取得（CSV export使用）
 
+        The snapshot comes from the screener export filtered by ticker
+        (stocks first, then ETFs). quote_export.ashx returns daily price
+        history (Date/Open/High/Low/Close/Volume) rather than a snapshot, so
+        its first row is the oldest bar and has no ticker or fundamentals.
+
         Args:
             ticker: 銘柄ティッカー
             fields: 取得するフィールドのリスト（Noneの場合は全フィールド）
@@ -464,16 +469,20 @@ class FinvizClient:
             StockData オブジェクトまたはNone
         """
         try:
-            params = {"t": ticker}
+            symbol = (ticker or "").strip().upper()
+            if not symbol:
+                logger.warning("No ticker given to get_stock_data")
+                return None
 
-            # CSVから銘柄データを取得
-            df = self._fetch_csv_from_url(self.QUOTE_EXPORT_URL, params)
+            params = {"t": symbol, "c": self.SCREENER_COLUMNS}
+
+            # Screener export (stock, then ETF) gives one snapshot row per ticker
+            df = self._fetch_ticker_fundamentals(params)
 
             if df.empty:
                 logger.warning(f"No data returned for ticker: {ticker}")
                 return None
 
-            # CSVの最初の行からStockDataオブジェクトを作成
             first_row = df.iloc[0]
             stock_data = self._parse_stock_data_from_csv(first_row)
 
