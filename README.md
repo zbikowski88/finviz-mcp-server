@@ -10,6 +10,7 @@ A Model Context Protocol (MCP) server that provides comprehensive stock screenin
 - **Earnings Screener**: Find stocks with upcoming earnings announcements
 - **Volume Surge Screener**: Detect stocks with unusual volume and price movements
 - **Trend Analysis**: Identify uptrend and momentum stocks
+- **RS Line + Base Scanner**: Flag stocks whose Relative Strength line (price ÷ S&P 500) is at a 52-week high while they build a tight base below a pivot
 - **Dividend Growth Screener**: Find dividend-paying stocks with growth potential
 - **ETF Screener**: Screen exchange-traded funds
 - **Premarket/Afterhours Earnings**: Track earnings reactions in extended hours
@@ -302,6 +303,34 @@ uptrend_screener(
     price_change=5.0
 )
 ```
+
+#### RS Line 52-Week High + Base (pre-breakout)
+```python
+# Default universe: liquid stocks 0-10% below the 52-week high in a Stage 2 uptrend
+rs_line_base_scanner()
+
+# Check your own watchlist, requiring volume to dry up too
+rs_line_base_scanner(tickers="NVDA,ANET,CELH", require_volume_dry_up=True)
+```
+
+Finviz has no RS line filter, so the tool screens a candidate universe with
+Finviz filters, then downloads each candidate's daily history
+(`quote_export.ashx`) and compares it with SPY. A signal needs all of:
+
+| Rule | Default |
+|------|---------|
+| RS line (close ÷ SPY close) at its 252-session high | within the last 5 sessions |
+| Uptrend | close > SMA50 > SMA200, SMA200 rising over 21 sessions |
+| Base length, from the left-side high (pivot) | 25-65 sessions |
+| Base depth, pivot to lowest low | ≤ 25% |
+| Close vs pivot | ≤ 5% below, ≤ 3% above (fresh breakout) |
+| Volatility contraction | last third of the base tighter than the first; last 10 sessions' range ≤ 10% |
+| Volume dry-up (optional) | 10-day avg ≤ 0.9× 50-day avg |
+
+Hits where price has not yet made its own 52-week high are tagged
+**RS leads price**, the classic early tell. Stocks that fail one rule are
+listed as near misses. Each candidate costs one Finviz request (~1 s), so
+the default 50 candidates take about a minute. Requires Finviz Elite.
 
 ### Value Investment Strategies
 

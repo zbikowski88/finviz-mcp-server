@@ -138,6 +138,9 @@ def tool_name(param1: type, param2: Optional[type] = None) -> List[TextContent]:
 - `get_market_overview`: Overall market status
 - `get_relative_volume_stocks`: Unusual volume detection
 
+**Pattern Scanners (1 tool)**
+- `rs_line_base_scanner`: RS line (price ÷ SPY) at a 52-week high while the stock builds a base; logic in `src/finviz_client/rs_base.py`, daily history via `FinvizClient.get_price_history` (`quote_export.ashx`)
+
 ## Configuration
 
 ### Environment Variables

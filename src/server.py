@@ -4581,3 +4581,142 @@ def custom_screener(
     except Exception as e:
         logger.error(f"Error in custom_screener: {str(e)}")
         raise
+
+
+# ---------------------------------------------------------------------------
+# RS Line 52-Week High + Base Scanner
+# ---------------------------------------------------------------------------
+
+
+@server.tool()
+def rs_line_base_scanner(
+    tickers: Optional[str] = None,
+    universe_filters: Optional[str] = None,
+    universe_order: Optional[str] = None,
+    max_candidates: int = 50,
+    benchmark: str = "SPY",
+    rs_high_within_days: int = 5,
+    min_base_days: int = 25,
+    max_base_days: int = 65,
+    max_base_depth_pct: float = 25.0,
+    max_pivot_distance_pct: float = 5.0,
+    max_extension_pct: float = 3.0,
+    max_tight_range_pct: float = 10.0,
+    require_contraction: bool = True,
+    require_volume_dry_up: bool = False,
+    require_trend: bool = True,
+    show_near_misses: bool = True,
+) -> List[TextContent]:
+    """Find stocks whose RS line hit a 52-week high while they build a base.
+
+    The RS line is the IBD-style ratio of a stock's close to a benchmark
+    (SPY as an S&P 500 proxy), not RSI. Finviz has no RS line filter, so a
+    Finviz screener first picks candidates (default: small cap and up, avg
+    volume > 300K, price > $10, 0-10% below the 52-week high, above SMA50 and
+    SMA200, SMA50 above SMA200), then each candidate's daily price history is
+    checked for:
+
+    - RS line at a 52-week high within ``rs_high_within_days`` sessions
+      ("RS leads price" is flagged when price has not made its own new high)
+    - Uptrend: close > SMA50 > SMA200 and SMA200 rising
+    - A base of ``min_base_days``-``max_base_days`` sessions starting at the
+      left-side high (the pivot), no deeper than ``max_base_depth_pct``
+    - Close within ``max_pivot_distance_pct`` below the pivot, or at most
+      ``max_extension_pct`` above it (a fresh breakout)
+    - Contracting ranges across the base's thirds and a tight last 10 days
+      (``require_contraction``), optionally volume drying up (10-day average
+      at or below 0.9x the 50-day average)
+
+    Requires a Finviz Elite key. Each candidate costs one price-history
+    request (about 1 second each), so 50 candidates take about a minute.
+
+    Args:
+        tickers: Optional comma-separated tickers to check instead of
+            running the Finviz universe screen (e.g. "NVDA,ANET,CELH").
+        universe_filters: Raw Finviz filter codes replacing the default
+            candidate screen.
+        universe_order: Finviz sort order for the screen (default "-perf26w").
+        max_candidates: Max candidates to analyze (1-200, default 50).
+        benchmark: Benchmark ticker for the RS line (default "SPY").
+        rs_high_within_days: RS 52-week high must be this recent (1 = today).
+        min_base_days: Shortest base in sessions (default 25, ~5 weeks).
+        max_base_days: Longest base in sessions (default 65, ~13 weeks).
+        max_base_depth_pct: Max pivot-to-low depth of the base in %.
+        max_pivot_distance_pct: Max % the close may sit below the pivot.
+        max_extension_pct: Max % the close may sit above the pivot.
+        max_tight_range_pct: Max high-low range of the last 10 sessions in %.
+        require_contraction: Require shrinking ranges and a tight last 10 days.
+        require_volume_dry_up: Require 10-day volume <= 0.9x 50-day volume.
+        require_trend: Require close > SMA50 > SMA200 with SMA200 rising.
+        show_near_misses: List stocks that failed exactly one rule.
+    """
+    from .finviz_client.rs_base import (
+        DEFAULT_UNIVERSE_FILTERS,
+        DEFAULT_UNIVERSE_ORDER,
+        RSBaseParams,
+        format_scan,
+        run_scan,
+    )
+    from .utils.validators import parse_tickers
+
+    try:
+        if not isinstance(max_candidates, int) or not 1 <= max_candidates <= 200:
+            raise ValueError("max_candidates must be an integer between 1 and 200")
+        benchmark = (benchmark or "").strip().upper()
+        if not validate_ticker(benchmark):
+            raise ValueError(f"Invalid benchmark ticker: {benchmark}")
+        if not 1 <= rs_high_within_days <= 63:
+            raise ValueError("rs_high_within_days must be between 1 and 63")
+        if not 10 <= min_base_days <= max_base_days <= 200:
+            raise ValueError(
+                "Need 10 <= min_base_days <= max_base_days <= 200 (sessions)"
+            )
+
+        if tickers:
+            symbols = parse_tickers(tickers)
+            bad = [t for t in symbols if not validate_ticker(t)]
+            if bad:
+                raise ValueError(f"Invalid tickers: {', '.join(bad)}")
+            symbols = symbols[:max_candidates]
+        else:
+            errors, filters = validate_and_normalize_raw_filters(
+                universe_filters or DEFAULT_UNIVERSE_FILTERS
+            )
+            if errors:
+                raise ValueError(f"Filter validation error: {'; '.join(errors)}")
+            order = universe_order or DEFAULT_UNIVERSE_ORDER
+            order_errors = validate_raw_sort_order(order)
+            if order_errors:
+                raise ValueError("; ".join(order_errors))
+            stocks = finviz_client.screen_stocks_raw(
+                filters=filters, order=order, max_results=max_candidates
+            )
+            symbols = [s.ticker for s in stocks if getattr(s, "ticker", None)]
+            if not symbols:
+                return [
+                    TextContent(
+                        type="text",
+                        text=f"No candidates matched the universe screen: {filters}",
+                    )
+                ]
+
+        params = RSBaseParams(
+            rs_high_within_days=rs_high_within_days,
+            min_base_days=min_base_days,
+            max_base_days=max_base_days,
+            max_base_depth_pct=max_base_depth_pct,
+            max_pivot_distance_pct=max_pivot_distance_pct,
+            max_extension_pct=max_extension_pct,
+            max_tight_range_pct=max_tight_range_pct,
+            require_contraction=require_contraction,
+            require_volume_dry_up=require_volume_dry_up,
+            require_trend=require_trend,
+        )
+        scan = run_scan(
+            symbols, finviz_client.get_price_history, benchmark=benchmark, params=params
+        )
+        return [TextContent(type="text", text=format_scan(scan, show_near_misses))]
+
+    except Exception as e:
+        logger.error(f"Error in rs_line_base_scanner: {str(e)}")
+        raise
