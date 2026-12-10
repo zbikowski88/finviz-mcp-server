@@ -12,6 +12,7 @@ from .finviz_client.news import FinvizNewsClient
 from .finviz_client.screener import FinvizScreener
 from .finviz_client.sec_filings import FinvizSECFilingsClient
 from .finviz_client.sector_analysis import FinvizSectorAnalysisClient
+from .trade_rules import TradeInput, check_trade as run_trade_check, format_report
 from .utils.formatters import format_large_number
 from .utils.validators import (
     validate_and_normalize_raw_filters,
@@ -4581,3 +4582,82 @@ def custom_screener(
     except Exception as e:
         logger.error(f"Error in custom_screener: {str(e)}")
         raise
+
+
+@server.tool()
+def check_trade(
+    p: float,
+    win: float,
+    loss: float,
+    account_size: Optional[float] = None,
+    risk_amount: Optional[float] = None,
+    kelly_multiplier: float = 0.5,
+    mean_return: Optional[float] = None,
+    sigma: Optional[float] = None,
+    sharpe: Optional[float] = None,
+    n_periods: Optional[int] = None,
+    backtest_returns: Optional[List[float]] = None,
+    ideas_tested: Optional[int] = None,
+    daily_sigma: Optional[float] = None,
+    order_shares: Optional[float] = None,
+    avg_daily_volume: Optional[float] = None,
+    position_value: Optional[float] = None,
+    current_drawdown: Optional[float] = None,
+    max_drawdown: Optional[float] = None,
+) -> List[TextContent]:
+    """
+    Check a trade against the 7 trading equations and say TAKE or SKIP.
+
+    Rules: (1) EV > 0, (2) risk <= half Kelly, (3) volatility tax,
+    (4) t = SR*sqrt(n) > 2, (5) fake winners 1-0.95^N raises the t bar,
+    (6) price impact sigma*sqrt(Q/V), slice big orders, (7) drawdown stop.
+    Pure math: needs no Finviz key. For a ticker, get avg volume, price and
+    volatility from get_stock_fundamentals first.
+
+    Args:
+        p: win probability (0-1)
+        win: average win size, positive (same unit as loss)
+        loss: average loss size, positive
+        account_size: account size in $
+        risk_amount: $ lost if the stop is hit
+        kelly_multiplier: share of full Kelly to bet (default 0.5)
+        mean_return: average return per period, decimal
+        sigma: stdev of returns per period, decimal
+        sharpe: per-period Sharpe ratio of the strategy
+        n_periods: number of periods behind the Sharpe ratio
+        backtest_returns: per-period returns (replaces sharpe and n_periods)
+        ideas_tested: how many ideas or variants were tried
+        daily_sigma: daily volatility, decimal
+        order_shares: order size in shares
+        avg_daily_volume: average daily volume in shares
+        position_value: position size in $
+        current_drawdown: current drawdown from peak, decimal
+        max_drawdown: drawdown at which trading stops, decimal
+    """
+    try:
+        report = run_trade_check(
+            TradeInput(
+                p=p,
+                win=win,
+                loss=loss,
+                account_size=account_size,
+                risk_amount=risk_amount,
+                kelly_multiplier=kelly_multiplier,
+                mean_return=mean_return,
+                sigma=sigma,
+                sharpe=sharpe,
+                n_periods=n_periods,
+                backtest_returns=backtest_returns,
+                ideas_tested=ideas_tested,
+                daily_sigma=daily_sigma,
+                order_shares=order_shares,
+                avg_daily_volume=avg_daily_volume,
+                position_value=position_value,
+                current_drawdown=current_drawdown,
+                max_drawdown=max_drawdown,
+            )
+        )
+        return [TextContent(type="text", text=format_report(report))]
+    except Exception as e:
+        logger.error(f"Error in check_trade: {str(e)}")
+        return [TextContent(type="text", text=f"Error: {str(e)}")]
