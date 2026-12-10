@@ -131,6 +131,9 @@ def tool_name(param1: type, param2: Optional[type] = None) -> List[TextContent]:
 - `get_market_news`: General market news
 - `get_sector_news`: Sector-specific news
 
+**Trade Rules (1 tool)**
+- `check_trade`: Checks a trade against 7 trading equations (EV, Kelly, volatility tax, t-stat, fake winners, price impact, drawdown) and returns TAKE/SKIP. Pure math, no Finviz key. See `docs/trade-checker.md`; CLI: `trade-check`
+
 **Market Analysis (5 tools)**
 - `get_sector_performance`: Sector performance metrics
 - `get_industry_performance`: Industry performance

@@ -65,6 +65,7 @@ Documentation = "https://github.com/tradermonty/finviz-mcp-server/blob/main/docs
 
 [project.scripts]
 finviz-mcp-server = "src.server:cli_main"
+trade-check = "src.trade_check_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
