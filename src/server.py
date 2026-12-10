@@ -12,7 +12,9 @@ from .finviz_client.news import FinvizNewsClient
 from .finviz_client.screener import FinvizScreener
 from .finviz_client.sec_filings import FinvizSECFilingsClient
 from .finviz_client.sector_analysis import FinvizSectorAnalysisClient
-from .trade_rules import TradeInput, check_trade as run_trade_check, format_report
+from .trade_rules import TradeInput
+from .trade_rules import check_trade as run_trade_check
+from .trade_rules import format_report
 from .utils.formatters import format_large_number
 from .utils.validators import (
     validate_and_normalize_raw_filters,
