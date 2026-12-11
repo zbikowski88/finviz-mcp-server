@@ -332,6 +332,31 @@ Hits where price has not yet made its own 52-week high are tagged
 listed as near misses. Each candidate costs one Finviz request (~1 s), so
 the default 50 candidates take about a minute. Requires Finviz Elite.
 
+#### Daily list: RS line new high + named base at a buy point
+```bash
+PYTHONPATH=. python3 scripts/rs_base_daily.py --out reports/rs_base
+```
+
+`scripts/rs_base_daily.py` builds an end-of-day list for the whole market
+(about 7 minutes). A stock is listed when its RS line closed at a 52-week
+high within the last 5 sessions **and** `src/finviz_client/base_patterns.py`
+finds a base on the daily or weekly chart:
+
+| Base | Rule | Pivot |
+|------|------|-------|
+| Flat base | ≥ 5 weeks, ≤ 15% deep | left-side high |
+| Cup with handle | ≥ 7 weeks, ≤ 35% deep, low in the middle, right side back within 10% of the left high, then a 1-5 week handle ≤ 12% deep in the upper half | handle high |
+| Cup (no handle) | as above, right side just recovered | left-side high |
+| Double bottom | ≥ 7 weeks, second low within +2%/-8% of the first, middle peak recovers ≥ 40% of the depth | middle peak |
+
+Each base needs a 20%+ advance into its left-side high. A **breakout** is a
+close above the pivot in the last 5 sessions (or this week on the weekly
+chart) with the close now 0-5% above it, reported with the breakout bar's
+volume against its 50-day (or 10-week) average. **Building** means still in
+the base within 5% below the pivot. The universe is liquid stocks above the
+200-day average, within 35% of the 52-week high, not trailing SPY by more
+than 3 points over 3 and 6 months. Output is Markdown, plus JSON with `--out`.
+
 ### Value Investment Strategies
 
 #### Dividend Growth
