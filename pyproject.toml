@@ -43,6 +43,9 @@ dependencies = [
     "beautifulsoup4>=4.12.0",
     "python-dotenv>=1.0.0",
     "sec-edgar-api>=0.3.0",
+    # sec-edgar-api 1.1.0 passes raise_when_fail to Limiter(), removed in
+    # pyrate-limiter 4.x; keep 3.x until upstream fixes it.
+    "pyrate-limiter>=3.1,<4",
 ]
 
 [project.optional-dependencies]

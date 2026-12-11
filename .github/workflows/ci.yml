@@ -117,14 +117,10 @@ jobs:
       # Resolves Deferred Risk R2 (marker separation) in
       # reviews/REVIEW_TRACKING.md.
       #
-      # ``test_edgar_api.py`` is ignored at collection time because
-      # ``sec_edgar_api`` fails to import on CI (pyrate-limiter 3.x API
-      # mismatch — Limiter() no longer accepts ``raise_when_fail``). The
-      # tests themselves are e2e-only and would be deselected by
-      # ``-m "not e2e"`` anyway, but pytest still imports the module
-      # during collection. Until EDGAR is re-enabled in PR E, skip
-      # collection.
+      # ``test_edgar_api.py`` is collected again now that pyproject pins
+      # ``pyrate-limiter<4`` (sec-edgar-api 1.1.0 breaks on 4.x). Its
+      # tests are e2e-only, so ``-m "not e2e"`` deselects them here.
       - name: Run offline test suite
-        run: pytest -m "not e2e" -q --ignore=tests/test_edgar_api.py
+        run: pytest -m "not e2e" -q
         env:
           PYTHONPATH: ${{ github.workspace }}
