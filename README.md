@@ -447,3 +447,8 @@ If you find this project helpful, consider supporting its development:
 - Fundamental data retrieval
 - MCP server integration
 - Comprehensive error handling and validation
+`scripts/rs_base_alerts.py` watches the latest list intraday with live Finviz
+Elite quotes and prints an alert (once per ticker per day) when a name moves
+above its pivot into the 0-5% buy zone, with relative volume and whether the
+live RS line is at a new high, or runs past the buy zone. It prints nothing
+when nothing new triggered.
