@@ -495,6 +495,26 @@ class FinvizClient:
             logger.error(f"Error retrieving data for {ticker}: {e}")
             return None
 
+    def get_price_history(self, ticker: str) -> pd.DataFrame:
+        """Daily OHLCV history from quote_export.ashx, date-indexed, oldest first.
+
+        Columns: open, high, low, close, volume. Raises FinvizDataError when
+        Finviz returns no usable bars.
+        """
+        from .rs_base import parse_price_history
+
+        symbol = (ticker or "").strip().upper()
+        if not symbol:
+            raise FinvizDataError("ticker is required for price history")
+        raw = self._fetch_csv_from_url(self.QUOTE_EXPORT_URL, {"t": symbol, "p": "d"})
+        try:
+            history = parse_price_history(raw)
+        except ValueError as exc:
+            raise FinvizDataError(f"{symbol}: {exc}") from None
+        if history.empty:
+            raise FinvizDataError(f"No price history returned for {symbol}")
+        return history
+
     def screen_stocks(self, filters: Dict[str, Any]) -> List[StockData]:
         """
         株式スクリーニングを実行（CSV export使用）

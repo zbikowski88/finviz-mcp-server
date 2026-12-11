@@ -10,6 +10,7 @@ A Model Context Protocol (MCP) server that provides comprehensive stock screenin
 - **Earnings Screener**: Find stocks with upcoming earnings announcements
 - **Volume Surge Screener**: Detect stocks with unusual volume and price movements
 - **Trend Analysis**: Identify uptrend and momentum stocks
+- **RS Line + Base Scanner**: Flag stocks whose Relative Strength line (price ÷ S&P 500) is at a 52-week high while they build a tight base below a pivot
 - **Dividend Growth Screener**: Find dividend-paying stocks with growth potential
 - **ETF Screener**: Screen exchange-traded funds
 - **Premarket/Afterhours Earnings**: Track earnings reactions in extended hours
@@ -303,6 +304,59 @@ uptrend_screener(
 )
 ```
 
+#### RS Line 52-Week High + Base (pre-breakout)
+```python
+# Default universe: liquid stocks 0-10% below the 52-week high in a Stage 2 uptrend
+rs_line_base_scanner()
+
+# Check your own watchlist, requiring volume to dry up too
+rs_line_base_scanner(tickers="NVDA,ANET,CELH", require_volume_dry_up=True)
+```
+
+Finviz has no RS line filter, so the tool screens a candidate universe with
+Finviz filters, then downloads each candidate's daily history
+(`quote_export.ashx`) and compares it with SPY. A signal needs all of:
+
+| Rule | Default |
+|------|---------|
+| RS line (close ÷ SPY close) at its 252-session high | within the last 5 sessions |
+| Uptrend | close > SMA50 > SMA200, SMA200 rising over 21 sessions |
+| Base length, from the left-side high (pivot) | 25-65 sessions |
+| Base depth, pivot to lowest low | ≤ 25% |
+| Close vs pivot | ≤ 5% below, ≤ 3% above (fresh breakout) |
+| Volatility contraction | last third of the base tighter than the first; last 10 sessions' range ≤ 10% |
+| Volume dry-up (optional) | 10-day avg ≤ 0.9× 50-day avg |
+
+Hits where price has not yet made its own 52-week high are tagged
+**RS leads price**, the classic early tell. Stocks that fail one rule are
+listed as near misses. Each candidate costs one Finviz request (~1 s), so
+the default 50 candidates take about a minute. Requires Finviz Elite.
+
+#### Daily list: RS line new high + named base at a buy point
+```bash
+PYTHONPATH=. python3 scripts/rs_base_daily.py --out reports/rs_base
+```
+
+`scripts/rs_base_daily.py` builds an end-of-day list for the whole market
+(about 7 minutes). A stock is listed when its RS line closed at a 52-week
+high within the last 5 sessions **and** `src/finviz_client/base_patterns.py`
+finds a base on the daily or weekly chart:
+
+| Base | Rule | Pivot |
+|------|------|-------|
+| Flat base | ≥ 5 weeks, ≤ 15% deep | left-side high |
+| Cup with handle | ≥ 7 weeks, ≤ 35% deep, low in the middle, right side back within 10% of the left high, then a 1-5 week handle ≤ 12% deep in the upper half | handle high |
+| Cup (no handle) | as above, right side just recovered | left-side high |
+| Double bottom | ≥ 7 weeks, second low within +2%/-8% of the first, middle peak recovers ≥ 40% of the depth | middle peak |
+
+Each base needs a 20%+ advance into its left-side high. A **breakout** is a
+close above the pivot in the last 5 sessions (or this week on the weekly
+chart) with the close now 0-5% above it, reported with the breakout bar's
+volume against its 50-day (or 10-week) average. **Building** means still in
+the base within 5% below the pivot. The universe is liquid stocks above the
+200-day average, within 35% of the 52-week high, not trailing SPY by more
+than 3 points over 3 and 6 months. Output is Markdown, plus JSON with `--out`.
+
 ### Value Investment Strategies
 
 #### Dividend Growth
@@ -393,3 +447,8 @@ If you find this project helpful, consider supporting its development:
 - Fundamental data retrieval
 - MCP server integration
 - Comprehensive error handling and validation
+`scripts/rs_base_alerts.py` watches the latest list intraday with live Finviz
+Elite quotes and prints an alert (once per ticker per day) when a name moves
+above its pivot into the 0-5% buy zone, with relative volume and whether the
+live RS line is at a new high, or runs past the buy zone. It prints nothing
+when nothing new triggered.
