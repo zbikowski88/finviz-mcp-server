@@ -326,10 +326,11 @@ def get_stock_fundamentals(
             if value is not None:
                 if key == "Price" and isinstance(value, (int, float)):
                     output_lines.append(f"{key:15}: ${value:.2f}")
-                elif key in ["Volume", "Avg Volume"] and isinstance(
-                    value, (int, float)
-                ):
-                    output_lines.append(f"{key:15}: {value:,}")
+                elif key == "Volume" and isinstance(value, (int, float)):
+                    output_lines.append(f"{key:15}: {value:,.0f}")
+                elif key == "Avg Volume" and isinstance(value, (int, float)):
+                    # Finviz reports Average Volume in thousands of shares
+                    output_lines.append(f"{key:15}: {value * 1000:,.0f}")
                 elif key == "Market Cap" and isinstance(value, (int, float)):
                     # 時価総額データは百万ドル単位で格納されているため、百万倍してから変換
                     actual_value = value * 1e6  # 百万ドル単位を実際の金額に変換
@@ -436,7 +437,8 @@ def get_stock_fundamentals(
                     if key in ["52W High", "52W Low"] and isinstance(
                         value, (int, float)
                     ):
-                        output_lines.append(f"{key:15}: ${value:.2f}")
+                        # Finviz reports these as % distance from the 52W high/low
+                        output_lines.append(f"{key:15}: {value:+.2f}%")
                     elif isinstance(value, (int, float)):
                         output_lines.append(f"{key:15}: {value:.2f}")
                     else:
@@ -646,7 +648,7 @@ def get_multiple_stocks_fundamentals(
                         + ", ".join(
                             [
                                 (
-                                    f"{name}={val:.2f}{'%' if 'Performance' in category or name in ['EPS Surprise', 'Revenue Surprise'] else ''}"
+                                    f"{name}={val:.2f}{'%' if 'Performance' in category or name in ['EPS Surprise', 'Revenue Surprise', '52W High', '52W Low'] else ''}"
                                     if isinstance(val, (int, float))
                                     else f"{name}={val}"
                                 )
